@@ -22,12 +22,13 @@ from torch.utils.data import DataLoader, random_split
 from tqdm import tqdm
 
 # Add src to path
-sys.path.append('src')
+project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.append(project_root)
 
-from models import SIAT
-from data import TrajectoryDataset, collate_fn
-from config import Config
-from training import train_one_epoch, evaluate
+from src.models import SIAT
+from src.data import TrajectoryDataset, collate_fn
+from src.config import Config
+from src.training import train_one_epoch, evaluate
 
 
 def setup_training_args():
@@ -51,7 +52,7 @@ def setup_training_args():
                        help='Embedding dimension')
     
     # Training arguments
-    parser.add_argument('--epochs', type=int, default=50,
+    parser.add_argument('--epochs', type=int, default=10,
                        help='Number of training epochs')
     parser.add_argument('--batch_size', type=int, default=32,
                        help='Batch size for training')

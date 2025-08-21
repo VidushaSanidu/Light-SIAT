@@ -9,7 +9,7 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
-from utils.metrics import ade_fde
+from ..utils.metrics import ade_fde
 
 
 def train_one_epoch(model: nn.Module, 
