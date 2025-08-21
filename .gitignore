@@ -1,0 +1,6 @@
+data_npz
+datasets
+__pycache__/
+*.pyc
+
+.DS_Store
