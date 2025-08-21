@@ -15,8 +15,6 @@ This will verify:
 import sys
 import os
 import torch
-import numpy as np
-from pathlib import Path
 
 # Add src to path so we can import modules
 sys.path.append('src')

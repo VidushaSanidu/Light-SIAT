@@ -3,7 +3,6 @@
 Step 4: Train SIAT Model
 
 This script trains your SIAT model using the preprocessed dataset.
-Run this after step3_test_compatibility.py passes successfully.
 
 Features:
 - Automatic train/validation split
@@ -20,8 +19,6 @@ import argparse
 import glob
 import torch
 from torch.utils.data import DataLoader, random_split
-import numpy as np
-from pathlib import Path
 from tqdm import tqdm
 
 # Add src to path

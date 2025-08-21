@@ -1,5 +1,5 @@
 """
-SIAT: Social Interaction-Aware Transformer model implementation.
+Light SIAT: Social Interaction-Aware Transformer model implementation.
 """
 
 import torch
@@ -10,7 +10,7 @@ from .gcn import GCNLayer
 
 class SIAT(nn.Module):
     """
-    Social Interaction-Aware Transformer for pedestrian trajectory prediction.
+    Light Social Interaction-Aware Transformer for pedestrian trajectory prediction.
     
     This model combines Transformer encoders/decoders with Graph Convolutional Networks
     to capture both temporal dependencies and social interactions.
@@ -21,11 +21,11 @@ class SIAT(nn.Module):
                  pred_len: int = 12,
                  in_size: int = 2,
                  embed_size: int = 64,
-                 enc_layers: int = 2,
+                 enc_layers: int = 1,
                  dec_layers: int = 1,
                  nhead: int = 4,
                  gcn_hidden: int = 64,
-                 gcn_layers: int = 2,
+                 gcn_layers: int = 1,
                  dropout: float = 0.1):
         """
         Initialize SIAT model.
