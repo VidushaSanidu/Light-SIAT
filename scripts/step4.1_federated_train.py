@@ -20,6 +20,7 @@ from tqdm import tqdm
 import argparse
 import json
 from typing import Dict, List, Tuple
+from datetime import datetime
 
 # Add project root to path for imports
 project_root = os.path.join(os.path.dirname(__file__), '..')
@@ -150,11 +151,11 @@ class ModelConfig:
         self.pred_len = 12
         self.in_size = 2
         self.embed_size = 64
-        self.enc_layers = 2
+        self.enc_layers = 1
         self.dec_layers = 1
         self.nhead = 4
         self.gcn_hidden = 64
-        self.gcn_layers = 2
+        self.gcn_layers = 1
         self.dropout = 0.1
 
 
@@ -485,12 +486,27 @@ def federated_learning(clients: Dict[str, FederatedClient],
     print(f"Starting Federated Learning with {len(clients)} clients")
     print(f"Global rounds: {global_rounds}, Local epochs per round: {local_epochs}")
     
+    # Create detailed log file
+    log_file = os.path.join(save_dir, 'logs', 'training_log.txt')
+    with open(log_file, 'w') as f:
+        f.write(f"FEDERATED LEARNING TRAINING LOG\n")
+        f.write(f"Started at: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+        f.write(f"Clients: {list(clients.keys())}\n")
+        f.write(f"Global rounds: {global_rounds}, Local epochs: {local_epochs}\n")
+        f.write("=" * 80 + "\n\n")
+    
     for round_num in range(global_rounds):
         print(f"\n=== Global Round {round_num + 1}/{global_rounds} ===")
         
         client_updates = {}
         client_data_sizes = {}
         round_stats = {}
+        
+        # Log round start
+        with open(log_file, 'a') as f:
+            f.write(f"ROUND {round_num + 1}/{global_rounds}\n")
+            f.write(f"Started at: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+            f.write("-" * 40 + "\n")
         
         # Train each client
         for client_name, client in clients.items():
@@ -516,6 +532,25 @@ def federated_learning(clients: Dict[str, FederatedClient],
             history['clients'][client_name]['train_losses'].append(stats['train_losses'][-1])
             history['clients'][client_name]['val_ade'].append(stats['val_ade'])
             history['clients'][client_name]['val_fde'].append(stats['val_fde'])
+            
+            # Log to file
+            with open(log_file, 'a') as f:
+                f.write(f"Client {client_name}:\n")
+                f.write(f"  Train Loss: {stats['train_losses'][-1]:.6f}\n")
+                f.write(f"  Val ADE: {stats['val_ade']:.4f}\n")
+                f.write(f"  Val FDE: {stats['val_fde']:.4f}\n")
+                f.write(f"  Data Size: {stats['data_size']}\n\n")
+            
+            # Save individual client model if needed
+            if (round_num + 1) % 10 == 0:  # Save every 10 rounds
+                client_model_path = os.path.join(save_dir, 'client_models', 
+                                               f'{client_name}_round_{round_num + 1}.pth')
+                torch.save({
+                    'round': round_num + 1,
+                    'client': client_name,
+                    'model_state_dict': updated_model.state_dict(),
+                    'stats': stats
+                }, client_model_path)
         
         # Server aggregation
         print(f"\nAggregating models...")
@@ -530,15 +565,29 @@ def federated_learning(clients: Dict[str, FederatedClient],
         history['global_rounds'].append(round_num + 1)
         history['aggregation_weights'].append(weights.copy())
         
+        # Log aggregation to file
+        with open(log_file, 'a') as f:
+            f.write("Aggregation weights:\n")
+            for client_name, weight in weights.items():
+                f.write(f"  {client_name}: {weight:.4f}\n")
+            f.write(f"Round completed at: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+            f.write("=" * 80 + "\n\n")
+        
         # Save global model checkpoint
         if (round_num + 1) % 5 == 0 or round_num == global_rounds - 1:
-            checkpoint_path = os.path.join(save_dir, f'global_model_round_{round_num + 1}.pth')
+            checkpoint_path = os.path.join(save_dir, 'checkpoints', f'global_model_round_{round_num + 1}.pth')
             torch.save({
                 'round': round_num + 1,
                 'model_state_dict': server.get_global_model().state_dict(),
-                'history': history
+                'history': history,
+                'aggregation_weights': weights
             }, checkpoint_path)
             print(f"Saved checkpoint: {checkpoint_path}")
+        
+        # Save intermediate history
+        history_path = os.path.join(save_dir, 'logs', f'history_round_{round_num + 1}.json')
+        with open(history_path, 'w') as f:
+            json.dump(history, f, indent=2, default=str)
     
     return history
 
@@ -597,7 +646,7 @@ def plot_training_curves(history: Dict, save_dir: str):
     ax = axes[0, 0]
     for client_name, client_data in history['clients'].items():
         ax.plot(history['global_rounds'], client_data['train_losses'], 
-                marker='o', label=client_name)
+                marker='o', label=client_name, linewidth=2, markersize=4)
     ax.set_xlabel('Global Round')
     ax.set_ylabel('Training Loss')
     ax.set_title('Training Loss per Client')
@@ -608,7 +657,7 @@ def plot_training_curves(history: Dict, save_dir: str):
     ax = axes[0, 1]
     for client_name, client_data in history['clients'].items():
         ax.plot(history['global_rounds'], client_data['val_ade'], 
-                marker='s', label=client_name)
+                marker='s', label=client_name, linewidth=2, markersize=4)
     ax.set_xlabel('Global Round')
     ax.set_ylabel('Validation ADE')
     ax.set_title('Validation ADE per Client')
@@ -619,7 +668,7 @@ def plot_training_curves(history: Dict, save_dir: str):
     ax = axes[1, 0]
     for client_name, client_data in history['clients'].items():
         ax.plot(history['global_rounds'], client_data['val_fde'], 
-                marker='^', label=client_name)
+                marker='^', label=client_name, linewidth=2, markersize=4)
     ax.set_xlabel('Global Round')
     ax.set_ylabel('Validation FDE')
     ax.set_title('Validation FDE per Client')
@@ -633,7 +682,7 @@ def plot_training_curves(history: Dict, save_dir: str):
     
     for i, client_name in enumerate(clients):
         weights = [w[client_name] for w in history['aggregation_weights']]
-        ax.plot(rounds, weights, marker='d', label=client_name)
+        ax.plot(rounds, weights, marker='d', label=client_name, linewidth=2, markersize=4)
     
     ax.set_xlabel('Global Round')
     ax.set_ylabel('Aggregation Weight')
@@ -642,19 +691,269 @@ def plot_training_curves(history: Dict, save_dir: str):
     ax.grid(True, alpha=0.3)
     
     plt.tight_layout()
-    plt.savefig(os.path.join(save_dir, 'federated_training_curves.png'), dpi=300, bbox_inches='tight')
+    curves_path = os.path.join(save_dir, 'plots', 'federated_training_curves.png')
+    plt.savefig(curves_path, dpi=300, bbox_inches='tight')
     plt.close()
     
-    print(f"Training curves saved to: {os.path.join(save_dir, 'federated_training_curves.png')}")
+    # Create individual metric plots
+    create_individual_metric_plots(history, save_dir)
+    
+    print(f"Training curves saved to: {os.path.join(save_dir, 'plots')}")
+
+
+def create_individual_metric_plots(history: Dict, save_dir: str):
+    """Create individual plots for each metric."""
+    
+    # 1. Training Loss Only
+    plt.figure(figsize=(10, 6))
+    for client_name, client_data in history['clients'].items():
+        plt.plot(history['global_rounds'], client_data['train_losses'], 
+                marker='o', label=client_name, linewidth=2, markersize=4)
+    plt.xlabel('Global Round')
+    plt.ylabel('Training Loss')
+    plt.title('Federated Learning - Training Loss per Client')
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
+    plt.savefig(os.path.join(save_dir, 'plots', 'training_loss.png'), dpi=300, bbox_inches='tight')
+    plt.close()
+    
+    # 2. ADE Comparison
+    plt.figure(figsize=(10, 6))
+    for client_name, client_data in history['clients'].items():
+        plt.plot(history['global_rounds'], client_data['val_ade'], 
+                marker='s', label=client_name, linewidth=2, markersize=4)
+    plt.xlabel('Global Round')
+    plt.ylabel('Average Displacement Error (ADE)')
+    plt.title('Federated Learning - Validation ADE per Client')
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
+    plt.savefig(os.path.join(save_dir, 'plots', 'validation_ade.png'), dpi=300, bbox_inches='tight')
+    plt.close()
+    
+    # 3. FDE Comparison
+    plt.figure(figsize=(10, 6))
+    for client_name, client_data in history['clients'].items():
+        plt.plot(history['global_rounds'], client_data['val_fde'], 
+                marker='^', label=client_name, linewidth=2, markersize=4)
+    plt.xlabel('Global Round')
+    plt.ylabel('Final Displacement Error (FDE)')
+    plt.title('Federated Learning - Validation FDE per Client')
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
+    plt.savefig(os.path.join(save_dir, 'plots', 'validation_fde.png'), dpi=300, bbox_inches='tight')
+    plt.close()
+    
+    # 4. Aggregation Weights Over Time
+    plt.figure(figsize=(10, 6))
+    clients = list(history['clients'].keys())
+    rounds = history['global_rounds']
+    
+    for client_name in clients:
+        weights = [w[client_name] for w in history['aggregation_weights']]
+        plt.plot(rounds, weights, marker='d', label=client_name, linewidth=2, markersize=4)
+    
+    plt.xlabel('Global Round')
+    plt.ylabel('Aggregation Weight')
+    plt.title('Federated Learning - Client Aggregation Weights Over Time')
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
+    plt.savefig(os.path.join(save_dir, 'plots', 'aggregation_weights.png'), dpi=300, bbox_inches='tight')
+    plt.close()
+
+
+def save_experiment_summary(history: Dict, eval_results: Dict, config_dict: Dict, save_dir: str):
+    """Save a comprehensive experiment summary."""
+    summary_path = os.path.join(save_dir, 'EXPERIMENT_SUMMARY.txt')
+    
+    with open(summary_path, 'w') as f:
+        f.write("FEDERATED LEARNING EXPERIMENT SUMMARY\n")
+        f.write("=" * 60 + "\n\n")
+        
+        # Experiment Info
+        f.write("EXPERIMENT INFORMATION\n")
+        f.write("-" * 30 + "\n")
+        f.write(f"Experiment Name: {config_dict['experiment']['name']}\n")
+        f.write(f"Description: {config_dict['experiment']['description']}\n")
+        f.write(f"Completed at: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+        f.write(f"Device Used: {config_dict['experiment']['device']}\n\n")
+        
+        # Configuration
+        f.write("CONFIGURATION\n")
+        f.write("-" * 15 + "\n")
+        f.write(f"Global Rounds: {config_dict['federated']['global_rounds']}\n")
+        f.write(f"Local Epochs: {config_dict['federated']['local_epochs']}\n")
+        f.write(f"Batch Size: {config_dict['training']['batch_size']}\n")
+        f.write(f"Learning Rate: {config_dict['training']['learning_rate']}\n")
+        f.write(f"Model Architecture: SIAT\n")
+        f.write(f"  - Observation Length: {config_dict['model']['obs_len']}\n")
+        f.write(f"  - Prediction Length: {config_dict['model']['pred_len']}\n")
+        f.write(f"  - Embedding Size: {config_dict['model']['embed_size']}\n")
+        f.write(f"  - Attention Heads: {config_dict['model']['nhead']}\n\n")
+        
+        # Clients and Data
+        f.write("CLIENT INFORMATION\n")
+        f.write("-" * 20 + "\n")
+        clients = list(history['clients'].keys())
+        f.write(f"Number of Clients: {len(clients)}\n")
+        f.write(f"Clients: {', '.join(clients)}\n\n")
+        
+        # Final Results
+        f.write("FINAL EVALUATION RESULTS\n")
+        f.write("-" * 25 + "\n")
+        f.write(f"Overall ADE: {eval_results['overall']['ade']:.4f}\n")
+        f.write(f"Overall FDE: {eval_results['overall']['fde']:.4f}\n")
+        f.write(f"Total Validation Samples: {eval_results['overall']['samples']:,}\n\n")
+        
+        f.write("Per-Client Results:\n")
+        for client_name in clients:
+            client_result = eval_results[client_name]
+            f.write(f"  {client_name.upper()}:\n")
+            f.write(f"    ADE: {client_result['ade']:.4f}\n")
+            f.write(f"    FDE: {client_result['fde']:.4f}\n")
+            f.write(f"    Samples: {client_result['samples']:,}\n\n")
+        
+        # Training Progress
+        f.write("TRAINING PROGRESS SUMMARY\n")
+        f.write("-" * 27 + "\n")
+        for client_name in clients:
+            client_data = history['clients'][client_name]
+            initial_loss = client_data['train_losses'][0]
+            final_loss = client_data['train_losses'][-1]
+            initial_ade = client_data['val_ade'][0]
+            final_ade = client_data['val_ade'][-1]
+            
+            f.write(f"{client_name.upper()}:\n")
+            f.write(f"  Training Loss: {initial_loss:.6f} → {final_loss:.6f} "
+                   f"({((final_loss - initial_loss) / initial_loss * 100):+.1f}%)\n")
+            f.write(f"  Validation ADE: {initial_ade:.4f} → {final_ade:.4f} "
+                   f"({((final_ade - initial_ade) / initial_ade * 100):+.1f}%)\n\n")
+        
+        # File Locations
+        f.write("GENERATED FILES\n")
+        f.write("-" * 15 + "\n")
+        f.write(f"Configuration: config/experiment_config.json\n")
+        f.write(f"Final Model: checkpoints/final_global_model.pth\n")
+        f.write(f"Training Logs: logs/training_log.txt\n")
+        f.write(f"Training Curves: plots/federated_training_curves.png\n")
+        f.write(f"Evaluation Results: evaluation/final_evaluation.json\n")
+        f.write(f"Data Analysis: data_analysis/client_data_distribution.json\n")
+    
+    print(f"Experiment summary saved to: {summary_path}")
+
+
+def create_organized_results_dir(base_dir: str) -> str:
+    """
+    Create an organized results directory structure.
+    
+    Args:
+        base_dir: Base directory for results
+        
+    Returns:
+        Path to the experiment directory
+    """
+    from datetime import datetime
+    
+    # Create timestamped experiment directory
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    exp_dir = os.path.join(base_dir, f"federated_exp_{timestamp}")
+    
+    # Create subdirectories
+    subdirs = [
+        'checkpoints',           # Model checkpoints per round
+        'logs',                 # Training logs and metrics
+        'plots',                # Training curves and visualizations
+        'config',               # Configuration files
+        'client_models',        # Individual client model checkpoints
+        'evaluation',           # Evaluation results and analysis
+        'data_analysis'         # Data distribution analysis
+    ]
+    
+    for subdir in subdirs:
+        os.makedirs(os.path.join(exp_dir, subdir), exist_ok=True)
+    
+    print(f"Created organized results directory: {exp_dir}")
+    return exp_dir
+
+
+def save_data_analysis(clients: Dict[str, FederatedClient], save_dir: str):
+    """Save analysis of data distribution across clients."""
+    analysis = {
+        'clients': {},
+        'total_samples': 0,
+        'data_distribution': {}
+    }
+    
+    total_train = 0
+    total_val = 0
+    
+    for client_name, client in clients.items():
+        train_size = len(client.train_dataset)
+        val_size = len(client.val_dataset)
+        
+        analysis['clients'][client_name] = {
+            'train_samples': train_size,
+            'val_samples': val_size,
+            'total_samples': train_size + val_size
+        }
+        
+        total_train += train_size
+        total_val += val_size
+    
+    analysis['total_samples'] = total_train + total_val
+    analysis['total_train'] = total_train
+    analysis['total_val'] = total_val
+    
+    # Calculate distribution percentages
+    for client_name, client_data in analysis['clients'].items():
+        train_pct = (client_data['train_samples'] / total_train) * 100
+        val_pct = (client_data['val_samples'] / total_val) * 100
+        
+        analysis['data_distribution'][client_name] = {
+            'train_percentage': train_pct,
+            'val_percentage': val_pct
+        }
+    
+    # Save analysis
+    analysis_path = os.path.join(save_dir, 'data_analysis', 'client_data_distribution.json')
+    with open(analysis_path, 'w') as f:
+        json.dump(analysis, f, indent=2)
+    
+    # Create summary text
+    summary_path = os.path.join(save_dir, 'data_analysis', 'SUMMARY.txt')
+    with open(summary_path, 'w') as f:
+        f.write("FEDERATED LEARNING DATA DISTRIBUTION ANALYSIS\n")
+        f.write("=" * 50 + "\n\n")
+        
+        f.write(f"Total Training Samples: {total_train:,}\n")
+        f.write(f"Total Validation Samples: {total_val:,}\n")
+        f.write(f"Total Samples: {total_train + total_val:,}\n\n")
+        
+        f.write("Client Data Distribution:\n")
+        f.write("-" * 30 + "\n")
+        
+        for client_name, client_data in analysis['clients'].items():
+            train_pct = analysis['data_distribution'][client_name]['train_percentage']
+            val_pct = analysis['data_distribution'][client_name]['val_percentage']
+            
+            f.write(f"{client_name.upper()}:\n")
+            f.write(f"  Train: {client_data['train_samples']:,} samples ({train_pct:.1f}%)\n")
+            f.write(f"  Val:   {client_data['val_samples']:,} samples ({val_pct:.1f}%)\n")
+            f.write(f"  Total: {client_data['total_samples']:,} samples\n\n")
+    
+    print(f"Data analysis saved to: {os.path.join(save_dir, 'data_analysis')}")
 
 
 def main():
     parser = argparse.ArgumentParser(description='Federated Learning for SIAT')
     parser.add_argument('--data_dir', type=str, default='./data_npz',
                        help='Directory containing data files')
-    parser.add_argument('--save_dir', type=str, default='./federated_results',
-                       help='Directory to save results')
-    parser.add_argument('--global_rounds', type=int, default=20,
+    parser.add_argument('--save_dir', type=str, default='./results',
+                       help='Base directory to save results')
+    parser.add_argument('--global_rounds', type=int, default=10,
                        help='Number of global communication rounds')
     parser.add_argument('--local_epochs', type=int, default=3,
                        help='Number of local epochs per round')
@@ -674,8 +973,8 @@ def main():
         device = torch.device(args.device)
     print(f"Using device: {device}")
     
-    # Create save directory
-    os.makedirs(args.save_dir, exist_ok=True)
+    # Create organized results directory
+    exp_dir = create_organized_results_dir(args.save_dir)
     
     # Setup configuration
     config = Config()
@@ -685,6 +984,13 @@ def main():
     
     # Save configuration
     config_dict = {
+        'experiment': {
+            'name': f'federated_siat_{datetime.now().strftime("%Y%m%d_%H%M%S")}',
+            'description': 'Federated Learning for SIAT model with 5 clients (ETH, Hotel, Univ, Zara1, Zara2)',
+            'device': str(device),
+            'global_rounds': args.global_rounds,
+            'local_epochs': args.local_epochs
+        },
         'model': {
             'obs_len': config.model.obs_len,
             'pred_len': config.model.pred_len,
@@ -710,11 +1016,13 @@ def main():
         },
         'federated': {
             'global_rounds': args.global_rounds,
-            'local_epochs': args.local_epochs
+            'local_epochs': args.local_epochs,
+            'aggregation_method': 'FedAvg',
+            'client_selection': 'all'
         }
     }
     
-    config_path = os.path.join(args.save_dir, 'federated_config.json')
+    config_path = os.path.join(exp_dir, 'config', 'experiment_config.json')
     with open(config_path, 'w') as f:
         json.dump(config_dict, f, indent=2)
     
@@ -728,6 +1036,9 @@ def main():
     
     print(f"Created {len(clients)} clients: {list(clients.keys())}")
     
+    # Save data analysis
+    save_data_analysis(clients, exp_dir)
+    
     # Initialize server
     server = FederatedServer(config.model)
     
@@ -738,38 +1049,83 @@ def main():
         server=server, 
         global_rounds=args.global_rounds,
         local_epochs=args.local_epochs,
-        save_dir=args.save_dir
+        save_dir=exp_dir
     )
     
     # Final evaluation
     eval_results = evaluate_global_model(server, clients, device)
     
-    # Save final results
+    # Save final results in organized structure
     final_results = {
         'history': history,
         'final_evaluation': eval_results,
-        'config': config_dict
+        'config': config_dict,
+        'completed_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     }
     
-    results_path = os.path.join(args.save_dir, 'federated_results.json')
+    # Save to evaluation directory
+    results_path = os.path.join(exp_dir, 'evaluation', 'final_evaluation.json')
     with open(results_path, 'w') as f:
         json.dump(final_results, f, indent=2, default=str)
     
-    # Save final global model
-    final_model_path = os.path.join(args.save_dir, 'final_global_model.pth')
+    # Save final global model to checkpoints
+    final_model_path = os.path.join(exp_dir, 'checkpoints', 'final_global_model.pth')
     torch.save({
         'model_state_dict': server.get_global_model().state_dict(),
         'config': config_dict['model'],
-        'results': eval_results
+        'results': eval_results,
+        'training_completed': True,
+        'global_rounds_completed': args.global_rounds
     }, final_model_path)
     
     # Plot training curves
-    plot_training_curves(history, args.save_dir)
+    plot_training_curves(history, exp_dir)
     
-    print(f"\nFederated learning completed!")
-    print(f"Results saved to: {args.save_dir}")
-    print(f"Final global model ADE: {eval_results['overall']['ade']:.4f}")
-    print(f"Final global model FDE: {eval_results['overall']['fde']:.4f}")
+    # Save comprehensive experiment summary
+    save_experiment_summary(history, eval_results, config_dict, exp_dir)
+    
+    # Create a README for the experiment
+    readme_path = os.path.join(exp_dir, 'README.md')
+    with open(readme_path, 'w') as f:
+        f.write(f"# Federated Learning Experiment\n\n")
+        f.write(f"**Experiment Name:** {config_dict['experiment']['name']}\n\n")
+        f.write(f"**Description:** {config_dict['experiment']['description']}\n\n")
+        f.write(f"**Completed:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n\n")
+        
+        f.write("## Quick Results\n\n")
+        f.write(f"- **Final ADE:** {eval_results['overall']['ade']:.4f}\n")
+        f.write(f"- **Final FDE:** {eval_results['overall']['fde']:.4f}\n")
+        f.write(f"- **Global Rounds:** {args.global_rounds}\n")
+        f.write(f"- **Clients:** {len(clients)}\n\n")
+        
+        f.write("## Directory Structure\n\n")
+        f.write("```\n")
+        f.write("├── checkpoints/          # Model checkpoints\n")
+        f.write("├── logs/                 # Training logs and metrics\n")
+        f.write("├── plots/                # Training curves and visualizations\n")
+        f.write("├── config/               # Configuration files\n")
+        f.write("├── client_models/        # Individual client model checkpoints\n")
+        f.write("├── evaluation/           # Evaluation results and analysis\n")
+        f.write("├── data_analysis/        # Data distribution analysis\n")
+        f.write("├── EXPERIMENT_SUMMARY.txt\n")
+        f.write("└── README.md\n")
+        f.write("```\n\n")
+        
+        f.write("## Key Files\n\n")
+        f.write("- `EXPERIMENT_SUMMARY.txt` - Comprehensive experiment summary\n")
+        f.write("- `checkpoints/final_global_model.pth` - Final trained model\n")
+        f.write("- `plots/federated_training_curves.png` - Training progress visualization\n")
+        f.write("- `evaluation/final_evaluation.json` - Detailed evaluation results\n")
+        f.write("- `logs/training_log.txt` - Detailed training logs\n")
+    
+    print(f"\n{'='*60}")
+    print(f"FEDERATED LEARNING COMPLETED SUCCESSFULLY!")
+    print(f"{'='*60}")
+    print(f"Experiment Directory: {exp_dir}")
+    print(f"Final Global Model ADE: {eval_results['overall']['ade']:.4f}")
+    print(f"Final Global Model FDE: {eval_results['overall']['fde']:.4f}")
+    print(f"Total Validation Samples: {eval_results['overall']['samples']:,}")
+    print(f"{'='*60}")
 
 
 if __name__ == '__main__':
