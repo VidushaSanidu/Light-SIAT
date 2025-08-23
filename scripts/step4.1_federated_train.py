@@ -1,9 +1,19 @@
 """
-Federated Learning for SIAT model - Simplified version with inline training functions.
+Federated Learning for SIAT model - Standard Privacy-Preserving Version
 
-This script implements federated learning with 5 clients corresponding to the 5 datasets:
+This script implements standard federated learning with 5 clients corresponding to the 5 datasets:
 - ETH, Hotel, Univ, Zara1, Zara2
-Each client trains on their own data and the server aggregates the models.
+
+STANDARD FEDERATED LEARNING:
+- Each client trains ONLY on their own training data
+- Each client validates ONLY on their own validation data
+- Only model weights are shared between clients, never raw data
+- Clients never see data from other participants
+- Supports comparison with centralized training
+
+EVALUATION APPROACH:
+- Federated: Each client reports validation performance on their own data
+- Centralized: Train on all data, validate on each client's data separately
 """
 
 import os
@@ -383,55 +393,28 @@ def setup_clients(data_dir: str, config: Config, device: torch.device) -> Dict[s
     Returns:
         Dictionary mapping client names to FederatedClient objects
     """
-    # Define client datasets mapping
+    # Define privacy-preserving client datasets mapping
+    # Each client only gets their own dataset - no cross-training for privacy preservation
     client_datasets = {
         'eth': {
-            'train': ['eth_train_biwi_hotel_train.npz', 'eth_train_crowds_zara01_train.npz', 
-                     'eth_train_crowds_zara02_train.npz', 'eth_train_crowds_zara03_train.npz',
-                     'eth_train_students001_train.npz', 'eth_train_students003_train.npz',
-                     'eth_train_uni_examples_train.npz'],
-            'val': ['eth_val_biwi_hotel_val.npz', 'eth_val_crowds_zara01_val.npz',
-                   'eth_val_crowds_zara02_val.npz', 'eth_val_crowds_zara03_val.npz',
-                   'eth_val_students001_val.npz', 'eth_val_students003_val.npz',
-                   'eth_val_uni_examples_val.npz']
+            'train': ['eth_train.npz'],
+            'val': ['eth_val.npz']
         },
         'hotel': {
-            'train': ['hotel_train_biwi_eth_train.npz', 'hotel_train_crowds_zara01_train.npz',
-                     'hotel_train_crowds_zara02_train.npz', 'hotel_train_crowds_zara03_train.npz',
-                     'hotel_train_students001_train.npz', 'hotel_train_students003_train.npz',
-                     'hotel_train_uni_examples_train.npz'],
-            'val': ['hotel_val_biwi_eth_val.npz', 'hotel_val_crowds_zara01_val.npz',
-                   'hotel_val_crowds_zara02_val.npz', 'hotel_val_crowds_zara03_val.npz',
-                   'hotel_val_students001_val.npz', 'hotel_val_students003_val.npz',
-                   'hotel_val_uni_examples_val.npz']
+            'train': ['hotel_train.npz'],
+            'val': ['hotel_val.npz']
         },
         'univ': {
-            'train': ['univ_train_biwi_eth_train.npz', 'univ_train_biwi_hotel_train.npz',
-                     'univ_train_crowds_zara01_train.npz', 'univ_train_crowds_zara02_train.npz',
-                     'univ_train_crowds_zara03_train.npz', 'univ_train_uni_examples_train.npz'],
-            'val': ['univ_val_biwi_eth_val.npz', 'univ_val_biwi_hotel_val.npz',
-                   'univ_val_crowds_zara01_val.npz', 'univ_val_crowds_zara02_val.npz',
-                   'univ_val_crowds_zara03_val.npz', 'univ_val_uni_examples_val.npz']
+            'train': ['univ_train.npz'],
+            'val': ['univ_val.npz']
         },
         'zara1': {
-            'train': ['zara1_train_biwi_eth_train.npz', 'zara1_train_biwi_hotel_train.npz',
-                     'zara1_train_crowds_zara02_train.npz', 'zara1_train_crowds_zara03_train.npz',
-                     'zara1_train_students001_train.npz', 'zara1_train_students003_train.npz',
-                     'zara1_train_uni_examples_train.npz'],
-            'val': ['zara1_val_biwi_eth_val.npz', 'zara1_val_biwi_hotel_val.npz',
-                   'zara1_val_crowds_zara02_val.npz', 'zara1_val_crowds_zara03_val.npz',
-                   'zara1_val_students001_val.npz', 'zara1_val_students003_val.npz',
-                   'zara1_val_uni_examples_val.npz']
+            'train': ['zara1_train.npz'],
+            'val': ['zara1_val.npz']
         },
         'zara2': {
-            'train': ['zara2_train_biwi_eth_train.npz', 'zara2_train_biwi_hotel_train.npz',
-                     'zara2_train_crowds_zara01_train.npz', 'zara2_train_crowds_zara03_train.npz',
-                     'zara2_train_students001_train.npz', 'zara2_train_students003_train.npz',
-                     'zara2_train_uni_examples_train.npz'],
-            'val': ['zara2_val_biwi_eth_val.npz', 'zara2_val_biwi_hotel_val.npz',
-                   'zara2_val_crowds_zara01_val.npz', 'zara2_val_crowds_zara03_val.npz',
-                   'zara2_val_students001_val.npz', 'zara2_val_students003_val.npz',
-                   'zara2_val_uni_examples_val.npz']
+            'train': ['zara2_train.npz'],
+            'val': ['zara2_val.npz']
         }
     }
     

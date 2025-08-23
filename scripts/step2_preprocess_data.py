@@ -1,12 +1,26 @@
 #!/usr/bin/env python3
 """
-Step 2: Preprocess Dataset
+Step 2: Federated Learning Data Preprocessing
 
-This script converts your ETH/UCY format .txt files into the .npz format
-required by the SIAT model. Run this after step1_check_environment.py passes.
+This script converts ETH/UCY format .txt files into the .npz format
+required by the SIAT model for federated learning. Each dataset becomes
+a separate federated client with its own train/val split.
 
-Input: .txt files in datasets/ directory (format: frame_id, pedestrian_id, x, y)
-Output: .npz files in data_npz/ directory
+Features:
+- Privacy-preserving data separation by dataset
+- Proper train/val splits maintaining temporal integrity
+- Creates both client-specific files and centralized comparison file
+- Standard federated learning data structure
+
+Input: .txt files in datasets/raw/all_data/ directory (format: frame_id, pedestrian_id, x, y)
+Output: .npz files in data_npz/ directory for federated learning
+
+Clients:
+- ETH: biwi_eth.txt
+- HOTEL: biwi_hotel.txt  
+- UNIV: students001.txt, students003.txt, uni_examples.txt
+- ZARA1: crowds_zara01.txt
+- ZARA2: crowds_zara02.txt
 """
 
 import os
@@ -63,7 +77,7 @@ def create_sliding_windows(trajectories, obs_len=8, pred_len=12, min_agents=2):
         trajectories: Dict mapping ped_id -> trajectory
         obs_len: Number of observed timesteps
         pred_len: Number of predicted timesteps
-        min_agents: Minimum number of agents required in a scene
+        min_agents: Minimum number of agents required in a sce        frame_id | pedestrian_id | x_coordinate | y_coordinatene
         
     Returns:
         List of (target_obs, target_fut, all_agents_window) tuples
@@ -139,33 +153,102 @@ def create_sliding_windows(trajectories, obs_len=8, pred_len=12, min_agents=2):
     return samples
 
 
-def preprocess_scene(input_file, output_file, obs_len=8, pred_len=12):
+def create_federated_splits(input_dir, output_dir, obs_len=8, pred_len=12, train_ratio=0.8):
     """
-    Preprocess a single scene file.
-    
-    Args:
-        input_file: Path to input .txt file
-        output_file: Path to output .npz file
-        obs_len: Number of observed timesteps
-        pred_len: Number of predicted timesteps
+    Create proper federated learning data splits.
+    Each client gets their own dataset split into train/val subsets.
+    Frame IDs are preserved within each client's data.
     """
-    print(f"\n🔄 Processing {os.path.basename(input_file)}...")
+    print("\n🤖 Creating Federated Learning Data Splits")
+    print("=" * 60)
+    print(f"Train ratio: {train_ratio:.1%}, Val ratio: {1-train_ratio:.1%}")
     
-    # Load trajectories
-    trajectories = load_eth_ucy_file(input_file)
+    # Define the original dataset mappings (based on ETH/UCY benchmark)
+    dataset_mappings = {
+        'eth': ['biwi_eth'],  # ETH dataset
+        'hotel': ['biwi_hotel'],  # Hotel dataset  
+        'univ': ['students001', 'students003', 'uni_examples'],  # University datasets
+        'zara1': ['crowds_zara01'],  # Zara1 dataset
+        'zara2': ['crowds_zara02']   # Zara2 dataset
+    }
     
-    if not trajectories:
-        print(f"     ❌ No valid trajectories found")
-        return False
+    federated_stats = {}
+    all_train_samples = []  # For centralized training
     
-    # Create samples
-    samples = create_sliding_windows(trajectories, obs_len, pred_len)
+    for dataset_name, scene_patterns in dataset_mappings.items():
+        print(f"\n📁 Processing {dataset_name.upper()} client dataset...")
+        
+        federated_stats[dataset_name] = {'train': 0, 'val': 0}
+        
+        # Collect all data files for this dataset (from raw/all_data directory)
+        dataset_files = []
+        all_data_dir = os.path.join(input_dir, 'raw', 'all_data')
+        
+        if os.path.exists(all_data_dir):
+            for file in os.listdir(all_data_dir):
+                if file.endswith('.txt'):
+                    # Check if this file belongs to current dataset
+                    for pattern in scene_patterns:
+                        if pattern in file and not any(x in file for x in ['_train', '_val', '_test']):
+                            dataset_files.append(os.path.join(all_data_dir, file))
+                            break
+        
+        if not dataset_files:
+            print(f"   ⚠️  No files found for {dataset_name}")
+            continue
+        
+        # Process all files for this dataset and collect samples
+        all_samples = []
+        
+        for txt_file in dataset_files:
+            print(f"   Processing {os.path.basename(txt_file)}...")
+            trajectories = load_eth_ucy_file(txt_file)
+            
+            if trajectories:
+                samples = create_sliding_windows(trajectories, obs_len, pred_len)
+                all_samples.extend(samples)
+                print(f"   Added {len(samples)} samples from {os.path.basename(txt_file)}")
+        
+        if not all_samples:
+            print(f"   ⚠️  No samples created for {dataset_name}")
+            continue
+        
+        # Split samples into train/val while preserving temporal order
+        # This ensures no frame mixing between train/val
+        total_samples = len(all_samples)
+        train_size = int(total_samples * train_ratio)
+        
+        train_samples = all_samples[:train_size]
+        val_samples = all_samples[train_size:]
+        
+        print(f"   📊 Split: {len(train_samples)} train, {len(val_samples)} val samples")
+        
+        # Save federated client files
+        if train_samples:
+            train_file = os.path.join(output_dir, f'{dataset_name}_train.npz')
+            save_samples(train_samples, train_file)
+            federated_stats[dataset_name]['train'] = len(train_samples)
+            all_train_samples.extend(train_samples)  # Add to centralized training
+            print(f"   ✅ Saved {len(train_samples)} samples to {os.path.basename(train_file)}")
+        
+        if val_samples:
+            val_file = os.path.join(output_dir, f'{dataset_name}_val.npz')
+            save_samples(val_samples, val_file)
+            federated_stats[dataset_name]['val'] = len(val_samples)
+            print(f"   ✅ Saved {len(val_samples)} samples to {os.path.basename(val_file)}")
     
-    if len(samples) == 0:
-        print(f"     ❌ No valid samples created")
-        return False
+    # Create centralized training file (combination of all client training data)
+    print(f"\n🏢 Creating Centralized Training File...")
+    if all_train_samples:
+        centralized_file = os.path.join(output_dir, 'centralized_train.npz')
+        save_samples(all_train_samples, centralized_file)
+        print(f"   ✅ Saved {len(all_train_samples)} samples to centralized_train.npz")
     
-    # Convert to the format expected by TrajectoryDataset
+    return federated_stats, len(all_train_samples)
+
+
+def save_samples(samples, output_file):
+    """Save samples to NPZ file."""
     obs_list = []
     fut_list = []
     window_list = []
@@ -183,14 +266,11 @@ def preprocess_scene(input_file, output_file, obs_len=8, pred_len=12):
                        observations=np.array(obs_list),
                        futures=np.array(fut_list),
                        windows=np.array(window_list, dtype=object))
-    
-    print(f"     ✅ Saved {len(samples)} samples to {os.path.basename(output_file)}")
-    return True
 
 
 def main():
     """Main preprocessing function."""
-    parser = argparse.ArgumentParser(description='Preprocess ETH/UCY data for SIAT')
+    parser = argparse.ArgumentParser(description='Preprocess ETH/UCY data for Federated SIAT')
     parser.add_argument('--input_dir', type=str, default='./datasets',
                        help='Input directory containing .txt files')
     parser.add_argument('--output_dir', type=str, default='./data_npz',
@@ -199,6 +279,8 @@ def main():
                        help='Number of observed timesteps')
     parser.add_argument('--pred_len', type=int, default=12,
                        help='Number of predicted timesteps')
+    parser.add_argument('--train_ratio', type=float, default=0.8,
+                       help='Ratio of data for training (rest goes to validation)')
     
     args = parser.parse_args()
     
@@ -208,6 +290,7 @@ def main():
     print(f"Output directory: {args.output_dir}")
     print(f"Observation length: {args.obs_len}")
     print(f"Prediction length:  {args.pred_len}")
+    print(f"Train ratio: {args.train_ratio:.1%}")
     
     # Check input directory
     if not os.path.exists(args.input_dir):
@@ -217,62 +300,42 @@ def main():
     # Create output directory
     os.makedirs(args.output_dir, exist_ok=True)
     
-    # Find all .txt files
-    txt_files = []
-    for root, dirs, files in os.walk(args.input_dir):
-        for file in files:
-            if file.endswith('.txt'):
-                txt_files.append(os.path.join(root, file))
+    # Federated learning approach
+    federated_stats, total_centralized = create_federated_splits(
+        args.input_dir, args.output_dir, args.obs_len, args.pred_len, args.train_ratio)
     
-    if not txt_files:
-        print(f"❌ No .txt files found in {args.input_dir}")
-        return False
+    print(f"\n" + "=" * 60)
+    print("📋 FEDERATED LEARNING PREPROCESSING SUMMARY")
+    print("=" * 60)
     
-    print(f"\n📊 Found {len(txt_files)} .txt files to process")
+    print("\n🤖 FEDERATED CLIENTS (Privacy-Preserving):")
+    print("-" * 50)
+    total_federated_train = 0
+    total_federated_val = 0
+    for dataset, stats in federated_stats.items():
+        total_federated_train += stats['train']
+        total_federated_val += stats['val']
+        total_client = stats['train'] + stats['val']
+        print(f"{dataset.upper():8}: Train: {stats['train']:6,} | Val: {stats['val']:6,} | Total: {total_client:6,}")
     
-    # Process each file
-    successful = 0
-    failed = 0
+    print(f"{'TOTAL':8}: Train: {total_federated_train:6,} | Val: {total_federated_val:6,} | Total: {total_federated_train + total_federated_val:6,}")
     
-    for txt_file in txt_files:
-        # Create output filename
-        rel_path = os.path.relpath(txt_file, args.input_dir)
-        npz_name = os.path.splitext(rel_path.replace('/', '_'))[0] + '.npz'
-        output_file = os.path.join(args.output_dir, npz_name)
-        
-        try:
-            if preprocess_scene(txt_file, output_file, args.obs_len, args.pred_len):
-                successful += 1
-            else:
-                failed += 1
-        except Exception as e:
-            print(f"     ❌ Error: {e}")
-            failed += 1
+    print("\n🏢 CENTRALIZED TRAINING FILE:")
+    print("-" * 50)
+    print(f"centralized_train.npz: {total_centralized:6,} samples")
+    print(f"(Combined from all client training data)")
     
-    print(f"\n" + "=" * 50)
-    print("📋 PREPROCESSING SUMMARY")
-    print("=" * 50)
-    print(f"✅ Successfully processed: {successful} files")
-    print(f"❌ Failed to process:      {failed} files")
-    print(f"📁 Output directory:       {args.output_dir}")
+    print(f"\n✅ Federated learning preprocessing complete!")
+    print(f"📁 Output directory: {args.output_dir}")
+    print(f"\n📋 Usage:")
+    print(f"   Federated Learning:")
+    print(f"     - Each client trains on: {{client}}_train.npz")
+    print(f"     - Each client validates on: {{client}}_val.npz")
+    print(f"   Centralized Learning:")
+    print(f"     - Train on: centralized_train.npz")
+    print(f"     - Validate on each: {{client}}_val.npz separately")
     
-    if successful > 0:
-        # List output files
-        npz_files = [f for f in os.listdir(args.output_dir) if f.endswith('.npz')]
-        print(f"\n📦 Created {len(npz_files)} .npz files:")
-        for npz_file in sorted(npz_files):
-            file_path = os.path.join(args.output_dir, npz_file)
-            file_size = os.path.getsize(file_path) / 1024  # KB
-            print(f"   - {npz_file} ({file_size:.1f} KB)")
-        
-        print(f"\n🎉 Preprocessing complete!")
-        print(f"\n📋 Next Step:")
-        print(f"   Run: python scripts/step3_test_compatibility.py")
-        
-        return True
-    else:
-        print(f"\n❌ Preprocessing failed! No files were successfully processed.")
-        return False
+    return True
 
 
 if __name__ == '__main__':
