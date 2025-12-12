@@ -31,11 +31,12 @@ from typing import Dict, List, Tuple
 from datetime import datetime
 
 # Add project root to path for imports
-project_root = os.path.join(os.path.dirname(__file__), '..')
-sys.path.insert(0, project_root)
+project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+if project_root not in sys.path:
+    sys.path.insert(0, project_root)
 
 # Import SIAT model and related components
-from src.models.siat import SIAT
+from src.models.light_siat import SIAT
 from src.data.dataset import TrajectoryDataset, collate_fn
 
 

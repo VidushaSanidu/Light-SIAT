@@ -17,9 +17,10 @@ import glob
 from pathlib import Path
 from datetime import datetime
 
-# Add src to path
-project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.append(project_root)
+# Add project root to path
+project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+if project_root not in sys.path:
+    sys.path.insert(0, project_root)
 
 from src.models import SIAT
 from src.data import TrajectoryDataset, collate_fn

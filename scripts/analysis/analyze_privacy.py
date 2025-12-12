@@ -7,18 +7,26 @@ and the new privacy-preserving approach for federated learning.
 """
 
 import os
+import sys
 import numpy as np
 from pathlib import Path
+import argparse
 
-def analyze_privacy_comparison():
+# Add project root to path
+project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+if project_root not in sys.path:
+    sys.path.insert(0, project_root)
+
+def analyze_privacy_comparison(old_data_dir=None, new_data_dir=None):
     """Compare old cross-training vs new privacy-preserving approaches."""
+    
+    if old_data_dir is None:
+        old_data_dir = os.path.join(project_root, 'data_npz')
+    if new_data_dir is None:
+        new_data_dir = os.path.join(project_root, 'data_npz_privacy')
     
     print("🔒 PRIVACY-PRESERVING vs CROSS-TRAINING ANALYSIS")
     print("=" * 70)
-    
-    # Old data directory (cross-training)
-    old_data_dir = './data_npz'
-    new_data_dir = './data_npz_privacy'
     
     print("\n📊 DATA DISTRIBUTION COMPARISON:")
     print("-" * 50)
@@ -129,4 +137,8 @@ def analyze_privacy_comparison():
     print("5. Weights-only sharing maintains privacy while enabling collaboration")
 
 if __name__ == '__main__':
-    analyze_privacy_comparison()
+    parser = argparse.ArgumentParser(description="Analyze data privacy in cross-training vs federated setups")
+    parser.add_argument("--old_data_dir", type=str, default=None, help="Directory of old cross-training npz files")
+    parser.add_argument("--new_data_dir", type=str, default=None, help="Directory of new isolated npz files")
+    args = parser.parse_args()
+    analyze_privacy_comparison(args.old_data_dir, args.new_data_dir)

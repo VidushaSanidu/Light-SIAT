@@ -65,7 +65,8 @@ def check_project_structure():
     ]
     
     required_files = [
-        'src/models/siat.py',
+        'src/models/light_siat.py',
+        'src/models/light_siat_personalized.py',
         'src/data/dataset.py',
         'src/training/trainer.py',
         'src/config.py',
@@ -148,7 +149,11 @@ def check_gpu_availability():
 
 def main():
     """Main environment check function."""
+    project_root = Path(__file__).resolve().parent.parent.parent
+    os.chdir(project_root)
+
     print("🔍 SIAT Environment Check")
+    print(f"📁 Project Root: {project_root}")
     print("=" * 50)
     
     checks = [
@@ -183,9 +188,9 @@ def main():
     if all_passed:
         print("\n🎉 All checks passed! You're ready to proceed.")
         print("\n📋 Next Steps:")
-        print("   1. Run: python scripts/step2_preprocess_data.py")
-        print("   2. Run: python scripts/step3_test_compatibility.py") 
-        print("   3. Run: python scripts/step4_train_model.py")
+        print("   1. Preprocess data:      python scripts/setup/preprocess_data.py")
+        print("   2. Test compatibility:   python scripts/setup/test_compatibility.py") 
+        print("   3. Train model:          python scripts/training/train_fedavg.py (or train_centralized.py)")
     else:
         print("\n⚠️  Some checks failed. Please fix the issues above before proceeding.")
         if not results.get("Dependencies", True):

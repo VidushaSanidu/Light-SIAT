@@ -29,6 +29,11 @@ import numpy as np
 import pandas as pd
 import argparse
 
+# Add project root to path
+project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+if project_root not in sys.path:
+    sys.path.insert(0, project_root)
+
 
 def load_eth_ucy_file(file_path):
     """

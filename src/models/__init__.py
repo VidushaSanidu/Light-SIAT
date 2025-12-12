@@ -2,7 +2,8 @@
 Models module initialization.
 """
 
-from .siat import SIAT
+from .light_siat import SIAT
 from .gcn import GCNLayer
+from .light_siat_personalized import SIATPersonalized, PersonalizationLayer
 
-__all__ = ['SIAT', 'GCNLayer']
+__all__ = ['SIAT', 'GCNLayer', 'SIATPersonalized', 'PersonalizationLayer']

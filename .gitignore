@@ -1,8 +1,31 @@
-data_npz
-datasets
+# Python bytecode and caches
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
 
+# Environments
+.venv/
+env/
+venv/
+ENV/
+
+# Data and large artifacts
+data_npz/
+datasets/
+checkpoints/
+results/
+*.npz
+
+# OS and IDE files
 .DS_Store
-checkpoints
-results
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+.idea/
+.vscode/
+
+# Logs and outputs
+*.log

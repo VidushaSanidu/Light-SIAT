@@ -16,13 +16,16 @@ import sys
 import os
 import torch
 
-# Add src to path so we can import modules
-sys.path.append('src')
+# Add project root to path
+project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+if project_root not in sys.path:
+    sys.path.insert(0, project_root)
+os.chdir(project_root)
 
-from models import SIAT
-from data import TrajectoryDataset, collate_fn
-from config import Config
-from utils.metrics import ade_fde
+from src.models import SIAT
+from src.data import TrajectoryDataset, collate_fn
+from src.config import Config
+from src.utils.metrics import ade_fde
 from torch.utils.data import DataLoader
 
 
@@ -365,7 +368,7 @@ def main():
         print(f"\n🎉 All compatibility tests passed!")
         print(f"Your SIAT model is fully compatible with your dataset.")
         print(f"\n📋 Next Step:")
-        print(f"   Run: python scripts/step4_train_model.py")
+        print(f"   Run: python scripts/training/train_fedavg.py (or train_centralized.py)")
         
         # Additional info
         print(f"\n💡 Quick Training Tips:")
